@@ -1,5 +1,4 @@
 import argparse
-from datetime import datetime, timezone
 import os
 
 from sqlalchemy import delete, func, text
@@ -8,16 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import create_database_engine, load_local_settings
 from app.models import Company, Game, GameCompany, GameGenre, GamePlatform, Genre, Platform, ReleaseDate, Screenshot
-from app.services.igdb import IGDBError, fetch_games
-
-
-def utc_datetime(timestamp):
-    return datetime.fromtimestamp(timestamp, timezone.utc) if timestamp is not None else None
-
-
-def utc_date(timestamp):
-    value = utc_datetime(timestamp)
-    return value.date() if value else None
+from app.services.igdb import IGDBError, fetch_games, utc_date, utc_datetime
 
 
 def upsert(connection, table, keys, values):
@@ -57,6 +47,7 @@ def save_game(connection, game):
     game_id = upsert(connection, Game.__table__, ("igdb_id",), {
         "igdb_id": game["id"],
         "name": game["name"].strip(),
+        "game_type": (game.get("game_type") or {}).get("type"),
         "summary": (game.get("summary") or "").strip() or None,
         "cover_image_id": (game.get("cover") or {}).get("image_id"),
         "first_release_date": utc_date(game.get("first_release_date")),

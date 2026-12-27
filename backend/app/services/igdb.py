@@ -1,11 +1,12 @@
+from datetime import datetime, timezone
 import json
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 FIELDS = (
-    "id,name,summary,cover.image_id,first_release_date,total_rating,total_rating_count,updated_at,"
+    "id,name,game_type.type,summary,cover.image_id,first_release_date,total_rating,total_rating_count,updated_at,"
     "platforms.id,platforms.name,genres.id,genres.name,involved_companies.company.id,involved_companies.company.name,involved_companies.developer,"
     "involved_companies.publisher,involved_companies.porting,involved_companies.supporting,"
     "release_dates.id,release_dates.date,release_dates.human,release_dates.date_format.format,"
@@ -14,7 +15,9 @@ FIELDS = (
 
 
 class IGDBError(RuntimeError):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def request_json(service, request):
@@ -27,7 +30,7 @@ def request_json(service, request):
             retry_after = error.headers.get("Retry-After", "")
             error.close()
             if status != 429 and not 500 <= status < 600:
-                raise IGDBError(f"{service} returned HTTP {status}.") from None
+                raise IGDBError(f"{service} returned HTTP {status}.", status=status) from None
             failure = f"{service} returned HTTP {status} after retries."
             delay = max(2 ** attempt, int(retry_after)) if retry_after.isdigit() else 2 ** attempt
         except (URLError, TimeoutError):
@@ -41,7 +44,7 @@ def request_json(service, request):
     raise IGDBError(failure)
 
 
-def fetch_games(client_id, client_secret, limit):
+def access_token(client_id, client_secret):
     credentials = urlencode({
         "client_id": client_id,
         "client_secret": client_secret,
@@ -52,6 +55,26 @@ def fetch_games(client_id, client_secret, limit):
     if not token:
         raise IGDBError("Twitch OAuth did not return an access token.")
 
+    return token
+
+
+def image_url(image_id, size):
+    if image_id:
+        return f"https://images.igdb.com/igdb/image/upload/t_{size}/{quote(image_id, safe='')}.jpg"
+    return None
+
+
+def utc_datetime(timestamp):
+    return datetime.fromtimestamp(timestamp, timezone.utc) if timestamp is not None else None
+
+
+def utc_date(timestamp):
+    value = utc_datetime(timestamp)
+    return value.date() if value else None
+
+
+def fetch_games(client_id, client_secret, limit):
+    token = access_token(client_id, client_secret)
     headers = {"Client-ID": client_id, "Authorization": f"Bearer {token}", "Accept": "application/json"}
     endpoint = "https://api.igdb.com/v4/games"
     now = int(time.time())

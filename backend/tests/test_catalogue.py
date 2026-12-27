@@ -47,7 +47,9 @@ class CatalogueTests(unittest.TestCase):
                 "platforms": [pc, console], "genres": [genre],
                 "release_dates": [{"id": 805, "platform": pc, "date": timestamp(TODAY - timedelta(days=10))},
                                   {"id": 806, "platform": console, "date": timestamp(TODAY + timedelta(days=3)),
-                                   "date_format": {"format": "YYYYMM"}, "human": "Jan 2026"}],
+                                   "date_format": {"format": "YYYYMM"}, "human": "Jan 2026"},
+                                  {"id": 810, "platform": console, "date": timestamp(TODAY + timedelta(days=4)),
+                                   "date_format": {"format": "YYYYMMDD"}, "human": "Jan 19, 2026"}],
                 "involved_companies": [{"company": {"id": 807, "name": "Sample studio"}, "developer": True}],
                 "screenshots": [{"id": 808, "image_id": "sample_screen"}],
             },
@@ -105,7 +107,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertTrue(game["cover_url"].endswith("/sample_cover.jpg"))
         self.assertTrue(game["screenshots"][0].endswith("/sample_screen.jpg"))
         self.assertTrue(game["companies"][0]["developer"])
-        self.assertEqual(len(game["release_dates"]), 2)
+        self.assertEqual(len(game["release_dates"]), 3)
         self.assertEqual(game["genres"][0]["id"], self.genre_id)
         self.assertEqual(self.client.get("/api/games/2147483647").status_code, 404)
         self.assertEqual(self.client.get("/api/games/0").status_code, 422)
@@ -125,3 +127,17 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual([game["name"] for game in console], ["Alpha 100%"])
         self.assertEqual(console[0]["upcoming_date_format"], "YYYYMM")
         self.assertEqual(console[0]["upcoming_date_label"], "Jan 2026")
+
+    @patch("app.routers.catalogue.today_utc", return_value=TODAY)
+    def test_monthly_calendar_lists_specific_dates_and_filters_by_platform(self, _today):
+        response = self.client.get("/api/games/upcoming/calendar", params={"month": "2026-01-01"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(game["name"], game["release_date"]) for game in response.json()],
+            [("Beta", "2026-01-16"), ("Alpha 100%", "2026-01-19")],
+        )
+        console = self.client.get("/api/games/upcoming/calendar", params={
+            "month": "2026-01-01", "platform_id": self.console_id,
+        })
+        self.assertEqual([item["release_date"] for item in console.json()], ["2026-01-19"])
+        self.assertEqual(self.client.get("/api/games/upcoming/calendar?month=2026-01-15").status_code, 422)

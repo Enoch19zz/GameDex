@@ -1,59 +1,47 @@
-import { useEffect, useState } from 'react'
+import { SearchForm } from './components/CatalogueUI.jsx'
+import Catalogue from './pages/Catalogue.jsx'
+import GameDetail from './pages/GameDetail.jsx'
+import Home from './pages/Home.jsx'
 
-const messages = {
-  checking: 'Checking the backend connection…',
-  connected: 'Backend connected',
-  unavailable: 'Backend unavailable. Check that the FastAPI server is running.',
-}
+const navigation = [
+  ['/', 'Discover'],
+  ['/games', 'Catalogue'],
+  ['/upcoming', 'Upcoming'],
+]
 
 export default function App() {
-  const [status, setStatus] = useState('checking')
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function checkBackend() {
-      try {
-        const response = await fetch('/api/health', { signal: controller.signal })
-        if (!response.ok) {
-          setStatus('unavailable')
-          return
-        }
-
-        const data = await response.json()
-        setStatus(data.status === 'ok' ? 'connected' : 'unavailable')
-      } catch {
-        if (!controller.signal.aborted) {
-          setStatus('unavailable')
-        }
-      }
-    }
-
-    checkBackend()
-    return () => controller.abort()
-  }, [attempt])
-
-  function retry() {
-    setStatus('checking')
-    setAttempt((previous) => previous + 1)
-  }
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
+  const query = new URLSearchParams(window.location.search)
+  const game = pathname.match(/^\/games\/(igdb\/)?(\d+)$/)
+  let page
+  if (pathname === '/') page = <Home />
+  else if (pathname === '/games') page = <Catalogue query={query} />
+  else if (pathname === '/upcoming') page = <Catalogue query={query} upcoming />
+  else if (game) page = <GameDetail id={game[2]} live={Boolean(game[1])} />
+  else page = <div className="inner-page"><h1>Page not found</h1><a href="/">Return to Discover</a></div>
 
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-950 px-5 py-12 text-slate-100">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 p-6 sm:p-10">
-        <h1 className="text-4xl font-bold tracking-tight">GameAtlas</h1>
-        <p className="mt-6 text-slate-200" role="status">{messages[status]}</p>
-        {status === 'unavailable' && (
-          <button
-            className="mt-4 rounded-lg bg-sky-300 px-4 py-2 font-semibold text-slate-950 hover:bg-sky-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
-            onClick={retry}
-            type="button"
-          >
-            Retry
-          </button>
-        )}
-      </div>
-    </main>
+    <>
+      <a href="#main" className="skip-link">Skip to content</a>
+      <header className="site-header">
+        <div className="header-inner">
+          <a href="/" className="wordmark"><span className="brand-mark" aria-hidden="true" />Game<span>Atlas</span></a>
+          <nav className="site-nav" aria-label="Main navigation">
+            {navigation.map(([path, label]) => (
+              <a key={path} href={path}
+                aria-current={pathname === path || (path === '/games' && game) ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+          <SearchForm value={query.get('search') || ''} />
+        </div>
+      </header>
+      <main id="main" className="main-content">{page}</main>
+      <footer className="site-footer">
+        <a href="/" className="wordmark">Game<span>Atlas</span></a>
+        <p>Game data and imagery from <a href="https://www.igdb.com/">IGDB</a>.</p>
+      </footer>
+    </>
   )
 }

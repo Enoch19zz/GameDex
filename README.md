@@ -1,6 +1,6 @@
 # GameAtlas
 
-GameAtlas is a video game database and discovery project. The first phase provides a local React app and a FastAPI server with a connection check.
+GameAtlas is a video game database and discovery site. Browse popular, recent, and upcoming releases, or search the catalogue and filter by platform, genre, developer, and release year.
 
 ## Local setup
 
@@ -23,7 +23,7 @@ npm ci
 npm run dev
 ```
 
-Open [GameAtlas](http://localhost:5173). The page should say **Backend connected**. FastAPI also provides [interactive API documentation](http://127.0.0.1:8000/docs).
+Open [GameAtlas](http://localhost:5173). The homepage shows popular games, recent releases, and upcoming titles when the catalogue has been loaded. FastAPI also provides [interactive API documentation](http://127.0.0.1:8000/docs).
 
 ## How the connection works
 
@@ -41,7 +41,7 @@ curl --fail http://localhost:5173/api/health
 npm --prefix frontend run build
 ```
 
-Both requests should return `{"status":"ok"}`. To check the error and recovery flow, stop FastAPI and reload the page. After **Backend unavailable** appears, restart FastAPI and select **Retry**.
+Both requests should return `{"status":"ok"}`. To check the error and recovery flow, stop FastAPI and reload the page. After a catalogue error appears, restart FastAPI and select **Retry** on the affected section.
 
 ## Load the local game catalogue
 
@@ -94,7 +94,20 @@ curl --fail 'http://127.0.0.1:8000/api/games?search=portal&sort=rating&order=des
 | `GET /api/games/upcoming` | Future releases, earliest first, including later releases on other platforms. Supports `platform_id` and `include_undated=false`. |
 | `GET /api/platforms`, `GET /api/genres` | Look up the IDs used in catalogue filters. |
 
-Game lists return `items`, `page`, `page_size`, and `total`. Pagination defaults to 20 items and permits up to 100 per page. Upcoming results put undated games last and expose IGDB's date label and precision when available. The recent and upcoming lists use the current UTC date.
+Game lists return `items`, `page`, `page_size`, and `total`. Pagination defaults to 20 items and permits up to 100 per page. Upcoming results put undated games last and expose IGDB's date label and precision when available. The recent and upcoming lists use the current UTC date. On the Upcoming page, switch to **Calendar** to browse specific release dates by month. Select a date to see its games or choose a platform to narrow the calendar.
+
+### Live search and filters
+
+The homepage and unfiltered catalogue use the local PostgreSQL sample. Search by title in the **Catalogue** to see the genres, platforms, developers, publishers, game types, and release years found in the matching games. Use the search boxes within Developer and Publisher to find names in longer lists. Checkboxes update results immediately. Selecting multiple options in one group matches any of those options. Selecting across groups matches each group. Developer options use developer credits. Results open live details even when the game is outside the local sample. The database stays at its imported size. Game pages show play modes, age ratings, supported languages, related games with cover art, trailers, and official links when IGDB has them.
+
+The live endpoints use IGDB IDs. Get title-specific filter choices from `/api/igdb/games/facets?search=...`, and use a game ID from `/api/igdb/games` at `/api/igdb/games/{game_id}`. FastAPI keeps the existing credentials server-side and briefly caches IGDB results.
+
+```sh
+curl --fail --get 'http://127.0.0.1:8000/api/igdb/games' \
+  --data-urlencode 'search=Final Fantasy' \
+  --data 'platform_id=130'
+```
+
 
 ## Project documents
 

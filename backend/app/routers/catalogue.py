@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from calendar import monthrange
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from typing import Literal, Optional
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import and_, case, extract, func, or_, select, true
@@ -9,7 +9,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import create_database_engine
 from app.models import Company, Game, GameCompany, GameGenre, GamePlatform, Genre, Platform, ReleaseDate, Screenshot
-from app.schemas.catalogue import GameDetail, GamePage, Reference, UpcomingPage
+from app.schemas.catalogue import CalendarRelease, GameDetail, GamePage, Reference, UpcomingPage
+from app.services.igdb import image_url
 
 router = APIRouter(prefix="/api", tags=["catalogue"])
 
@@ -31,12 +32,6 @@ def database_connection():
             yield connection
     except SQLAlchemyError:
         raise HTTPException(503, "Catalogue database is unavailable.") from None
-
-
-def image_url(image_id, size):
-    if image_id:
-        return f"https://images.igdb.com/igdb/image/upload/t_{size}/{quote(image_id, safe='')}.jpg"
-    return None
 
 
 def game_summary(row):
@@ -155,6 +150,38 @@ def upcoming_games(
     return page_rows(connection, statement, [upcoming_date.asc().nulls_last()], page, page_size)
 
 
+@router.get("/games/upcoming/calendar", response_model=list[CalendarRelease])
+def release_calendar(
+    month: date = Query(..., description="First day of the month in YYYY-MM-DD format."),
+    platform_id: Optional[int] = Query(None, ge=1, le=2147483647),
+    connection=Depends(database_connection),
+):
+    if month.day != 1:
+        raise HTTPException(422, "Use the first day of the month.")
+    last_day = month.replace(day=monthrange(month.year, month.month)[1])
+    start = max(month, today_utc())
+    confirmed_releases = select(ReleaseDate.game_id, ReleaseDate.release_date).where(
+        ReleaseDate.release_date.between(start, last_day),
+        or_(ReleaseDate.date_format.is_(None), ReleaseDate.date_format == "YYYYMMDD"),
+    )
+    if platform_id is not None:
+        dates = confirmed_releases.where(ReleaseDate.platform_id == platform_id).distinct().subquery()
+    else:
+        # A game's first release date fills gaps when there's no platform release record.
+        first_releases = select(Game.id, Game.first_release_date).where(
+            Game.first_release_date.between(start, last_day),
+            ~select(1).where(ReleaseDate.game_id == Game.id).exists(),
+        )
+        dates = confirmed_releases.union(first_releases).subquery()
+
+    statement = (
+        select(Game.__table__, dates.c.release_date)
+        .join(dates, dates.c.game_id == Game.id)
+        .order_by(dates.c.release_date, func.lower(Game.name), Game.id)
+    )
+    return [game_summary(row) for row in connection.execute(statement).mappings()]
+
+
 def references(connection, model):
     return connection.execute(select(model.id, model.name).order_by(func.lower(model.name), model.id)).mappings().all()
 
@@ -180,11 +207,11 @@ def game_detail(
 
     detail = game_summary(row)
     detail["platforms"] = connection.execute(
-        select(Platform.id, Platform.name).join(GamePlatform).where(GamePlatform.game_id == game_id)
+        select(Platform.id, Platform.name, Platform.igdb_id).join(GamePlatform).where(GamePlatform.game_id == game_id)
         .order_by(Platform.name, Platform.id)
     ).mappings().all()
     detail["genres"] = connection.execute(
-        select(Genre.id, Genre.name).join(GameGenre).where(GameGenre.game_id == game_id)
+        select(Genre.id, Genre.name, Genre.igdb_id).join(GameGenre).where(GameGenre.game_id == game_id)
         .order_by(Genre.name, Genre.id)
     ).mappings().all()
     detail["companies"] = connection.execute(

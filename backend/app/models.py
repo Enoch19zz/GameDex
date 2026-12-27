@@ -26,6 +26,7 @@ class NamedRecord(IGDBRecord):
 class Game(NamedRecord, Base):
     __tablename__ = "games"
 
+    game_type: Mapped[Optional[str]] = mapped_column(Text)
     summary: Mapped[Optional[str]] = mapped_column(Text)
     cover_image_id: Mapped[Optional[str]]
     first_release_date: Mapped[Optional[date]] = mapped_column(index=True)
