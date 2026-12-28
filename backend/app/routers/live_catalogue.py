@@ -1,12 +1,13 @@
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
-from app.schemas.catalogue import GameDetail, GameExtras, GameLink, GamePage, Reference, TitleFacets
+from app.schemas.catalogue import GameDetail, GameExtras, GameLink, GamePage, Reference, TitleFacets, UpcomingSample
 from app.services import live_catalogue
 from app.services.igdb import IGDBError
+from app.services.upcoming import upcoming_sample
 
 FilterID = Annotated[int, Field(ge=1, le=2147483647)]
 
@@ -40,6 +41,12 @@ def games(
 @router.get("/games/facets", response_model=TitleFacets)
 def facets(search: str = Query(..., min_length=1, max_length=120)):
     return live_catalogue.title_facets(search)
+
+
+@router.get("/games/upcoming", response_model=UpcomingSample)
+def upcoming(response: Response):
+    response.headers["Cache-Control"] = "private, max-age=120"
+    return upcoming_sample()
 
 
 @router.get("/games/{game_id}", response_model=GameDetail)

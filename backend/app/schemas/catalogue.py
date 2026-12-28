@@ -36,6 +36,23 @@ class UpcomingGame(GameSummary):
     upcoming_date_label: Optional[str]
 
 
+class UpcomingPlatformDate(BaseModel):
+    platform_id: Optional[int]
+    date: date
+    label: Optional[str]
+    format: Optional[str]
+
+
+class LiveUpcomingGame(UpcomingGame):
+    platform_ids: list[int]
+    releases: list[UpcomingPlatformDate]
+
+
+class UpcomingSample(BaseModel):
+    items: list[LiveUpcomingGame]
+    platforms: list[Reference]
+
+
 class CalendarRelease(GameSummary):
     release_date: date
 

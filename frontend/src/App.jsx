@@ -1,4 +1,5 @@
 import { SearchForm } from './components/CatalogueUI.jsx'
+import Ask from './pages/Ask.jsx'
 import Catalogue from './pages/Catalogue.jsx'
 import GameDetail from './pages/GameDetail.jsx'
 import Home from './pages/Home.jsx'
@@ -7,6 +8,7 @@ const navigation = [
   ['/', 'Discover'],
   ['/games', 'Catalogue'],
   ['/upcoming', 'Upcoming'],
+  ['/ask', 'Ask'],
 ]
 
 export default function App() {
@@ -15,6 +17,7 @@ export default function App() {
   const game = pathname.match(/^\/games\/(igdb\/)?(\d+)$/)
   let page
   if (pathname === '/') page = <Home />
+  else if (pathname === '/ask') page = <Ask />
   else if (pathname === '/games') page = <Catalogue query={query} />
   else if (pathname === '/upcoming') page = <Catalogue query={query} upcoming />
   else if (game) page = <GameDetail id={game[2]} live={Boolean(game[1])} />

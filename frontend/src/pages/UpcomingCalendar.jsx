@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { RequestState } from '../components/CatalogueUI.jsx'
-import useCatalogue from '../hooks/useCatalogue.js'
-import { linkTo } from '../services/catalogue.js'
 
 const monthLabel = new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const dayLabel = new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -23,18 +21,20 @@ function adjacentMonth(month, direction) {
   return date.toISOString().slice(0, 7)
 }
 
-export default function UpcomingCalendar({ month, platformId, update }) {
+export default function UpcomingCalendar({ month, request, games, update }) {
   const [selectedDay, setSelectedDay] = useState(null)
   const [year, monthNumber] = month.split('-').map(Number)
   const date = utcDate(`${month}-01`)
   const title = monthLabel.format(date)
   const leadingCells = (date.getUTCDay() + 6) % 7
   const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const request = useCatalogue(linkTo('/games/upcoming/calendar', { month: `${month}-01`, platform_id: platformId }))
   const releasesByDay = new Map()
-  for (const release of request.data || []) {
-    const day = release.release_date
-    releasesByDay.set(day, [...(releasesByDay.get(day) || []), release])
+  for (const release of games) {
+    const day = release.upcoming_release_date
+    const precision = release.upcoming_date_format
+    if (day?.startsWith(`${month}-`) && (!precision || precision === 'YYYYMMDD')) {
+      releasesByDay.set(day, [...(releasesByDay.get(day) || []), release])
+    }
   }
   const activeDay = selectedDay || releasesByDay.keys().next().value
   const selectedReleases = releasesByDay.get(activeDay) || []
@@ -77,7 +77,7 @@ export default function UpcomingCalendar({ month, platformId, update }) {
             <>
               <h3>{dayLabel.format(utcDate(activeDay))}</h3>
               {selectedReleases.length ? (
-                <ul>{selectedReleases.map((game) => <li key={game.id}><a href={`/games/${game.id}`}>{game.name}</a></li>)}</ul>
+                <ul>{selectedReleases.map((game) => <li key={game.id}><a href={`/games/igdb/${game.id}`}>{game.name}</a></li>)}</ul>
               ) : <p>No releases listed for this day.</p>}
             </>
           ) : <p>No releases with a specific date are listed for {title}.</p>}

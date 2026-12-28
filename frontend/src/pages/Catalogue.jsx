@@ -109,34 +109,37 @@ function FacetPanel({ search, filters, update }) {
   )
 }
 
-function UpcomingFilters({ platformId, includeUndated, calendar, update }) {
-  const platforms = useCatalogue('/platforms')
+function UpcomingFilters({ platformId, update, platforms }) {
   return (
     <>
       <div className="filters">
         <label className="field">
           Platform
-          <select value={platformId} disabled={!platforms.data}
+          <select value={platformId} disabled={!platforms}
             onChange={(event) => update({ platform_id: event.target.value })}>
-            <option value="">{platforms.loading ? 'Loading…' : 'All platforms'}</option>
-            {platforms.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            <option value="">All platforms</option>
+            {platforms?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
-        {!calendar && (
-          <label className="field">
-            Release dates
-            <select value={includeUndated} onChange={(event) => update({ include_undated: event.target.value })}>
-              <option value="true">All release dates</option>
-              <option value="false">Announced only</option>
-            </select>
-          </label>
-        )}
         <button className="clear-link" type="button"
-          onClick={() => update({ platform_id: '', include_undated: 'true' })}>Reset</button>
+          onClick={() => update({ platform_id: '' })}>Reset</button>
       </div>
-      {platforms.error && <RequestState request={platforms} />}
     </>
   )
+}
+
+function upcomingForPlatform(games, platformId) {
+  if (!platformId) return games
+  const id = Number(platformId)
+  return games.filter((game) => game.platform_ids.includes(id)).map((game) => {
+    const release = game.releases.find((entry) => entry.platform_id === id)
+    return {
+      ...game,
+      upcoming_release_date: release?.date ?? null,
+      upcoming_date_label: release?.label ?? null,
+      upcoming_date_format: release?.format ?? null,
+    }
+  }).sort((a, b) => (a.upcoming_release_date ?? '9999').localeCompare(b.upcoming_release_date ?? '9999'))
 }
 
 export default function Catalogue({ upcoming = false, query: initialQuery }) {
@@ -162,7 +165,6 @@ export default function Catalogue({ upcoming = false, query: initialQuery }) {
   const requestedSort = query.get('sort_by') || 'title:asc'
   const sorting = sortOptions.some(([value]) => value === requestedSort) ? requestedSort : 'title:asc'
   const [sort, order] = sorting.split(':')
-  const includeUndated = query.get('include_undated') === 'false' ? 'false' : 'true'
   const catalogueFilters = {
     search,
     platform_id: query.getAll('platform_id'),
@@ -174,19 +176,28 @@ export default function Catalogue({ upcoming = false, query: initialQuery }) {
     release_year: year,
   }
   const viewFilters = upcoming
-    ? { platform_id: platformId, include_undated: includeUndated, view: calendar ? 'calendar' : '', month }
+    ? { platform_id: platformId, view: calendar ? 'calendar' : '', month }
     : curated ? { collection }
     : { ...catalogueFilters, sort_by: sorting }
-  const apiFilters = upcoming ? { platform_id: platformId, include_undated: includeUndated }
-    : curated ? {} : { ...catalogueFilters, sort, order }
+  const apiFilters = curated ? {} : { ...catalogueFilters, sort, order }
   const live = !upcoming && !curated && Object.values(catalogueFilters).some(
     (value) => Array.isArray(value) ? value.length > 0 : Boolean(value.trim()),
   )
-  const endpoint = upcoming ? '/games/upcoming'
+  const endpoint = upcoming ? '/igdb/games/upcoming'
     : curated ? `/games/${collection}`
     : live ? '/igdb/games' : '/games'
-  const request = useCatalogue(calendar ? null : linkTo(endpoint, { ...apiFilters, page: query.get('page'), page_size: 18 }))
-  const data = request.data
+  const pageSize = 18
+  const request = useCatalogue(upcoming ? endpoint : linkTo(endpoint, {
+    ...apiFilters, page: query.get('page'), page_size: pageSize,
+  }))
+  const upcomingGames = upcoming && request.data
+    ? upcomingForPlatform(request.data.items, platformId)
+    : []
+  const page = Math.max(1, Number.parseInt(query.get('page'), 10) || 1)
+  const data = upcoming && request.data ? {
+    items: upcomingGames.slice((page - 1) * pageSize, page * pageSize),
+    total: upcomingGames.length, page, page_size: pageSize,
+  } : request.data
 
   function update(filters) {
     const url = linkTo(path, { ...viewFilters, ...filters })
@@ -200,7 +211,7 @@ export default function Catalogue({ upcoming = false, query: initialQuery }) {
       <div className="page-heading">
         <h1>{title}</h1>
         <p role="status">
-          {data && `${data.total.toLocaleString('en-AU')} ${data.total === 1 ? 'game' : 'games'}${live ? ' on IGDB' : ''}`}
+          {data && `${data.total.toLocaleString('en-AU')} ${data.total === 1 ? 'game' : 'games'}${live || upcoming ? ' on IGDB' : ''}`}
         </p>
       </div>
       {!upcoming && (
@@ -213,15 +224,16 @@ export default function Catalogue({ upcoming = false, query: initialQuery }) {
       {upcoming && (
         <>
           <nav className="collection-nav" aria-label="Upcoming release views">
-            <a href={linkTo(path, { platform_id: platformId, include_undated: includeUndated })}
+            <a href={linkTo(path, { platform_id: platformId })}
               aria-current={!calendar ? 'page' : undefined}>List</a>
             <a href={linkTo(path, { ...viewFilters, view: 'calendar' })}
               aria-current={calendar ? 'page' : undefined}>Calendar</a>
           </nav>
-          <UpcomingFilters {...{ platformId, includeUndated, calendar, update }} />
+          <p className="upcoming-source">The next 100 games with a specific release date, earliest first.</p>
+          <UpcomingFilters {...{ platformId, update }} platforms={request.data?.platforms} />
         </>
       )}
-      {calendar && <UpcomingCalendar key={month} {...{ month, platformId, update }} />}
+      {calendar && <UpcomingCalendar key={month} {...{ month, request, update }} games={upcomingGames} />}
       {!calendar && (
         <div className={!upcoming && !curated ? 'catalogue-layout' : undefined}>
           {!upcoming && !curated && <FacetPanel {...{ search, filters: catalogueFilters, update }} />}
@@ -251,7 +263,7 @@ export default function Catalogue({ upcoming = false, query: initialQuery }) {
             )}
             <RequestState request={request} empty={data?.items.length === 0}
               emptyMessage={data?.total ? 'This page has no results.' : 'No games match your filters.'} />
-            {data?.items.length > 0 && <GameGrid items={data.items} upcoming={upcoming} live={live} />}
+            {data?.items.length > 0 && <GameGrid items={data.items} upcoming={upcoming} live={live || upcoming} />}
             {data && <Pagination path={path} filters={viewFilters} {...data} />}
           </section>
         </div>

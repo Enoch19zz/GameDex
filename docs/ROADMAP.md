@@ -62,17 +62,19 @@ Live Twitch authentication and the initial IGDB import succeeded. PostgreSQL con
 
 ### Phase 5 — Testing and deployment
 
-- [ ] Conduct frontend and backend testing.
+- [x] Conduct frontend and backend testing.
 - [ ] Optimise database queries.
-- [ ] Review application security.
+- [x] Review application security.
 - [ ] Improve performance.
-- [ ] Update project documentation.
+- [x] Update project documentation.
 - [ ] Deploy the frontend.
 - [ ] Deploy the backend.
 - [ ] Deploy the PostgreSQL database.
 - [ ] Configure production environment variables.
 
 **Completion criteria:** The MVP is publicly accessible and functional.
+
+The production build can serve the frontend and API from one local origin. Public hosting and its environment variables are pending.
 
 ### Phase 6 — Price comparison
 
